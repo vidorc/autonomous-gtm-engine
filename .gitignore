@@ -1,6 +1,17 @@
+# Virtual Environment
 .venv/
-.env
 __pycache__/
+*.pyc
+
+# Secrets (CRITICAL: Never push your .env file!)
+.master_env
+.env
+*.env
+
+# Data (Don't push thousands of leads to GitHub)
+data/
+*.csv
+*.json
+
+# Logs
 *.log
-master_leads.csv
-sent_history.csv

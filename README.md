@@ -1,27 +1,32 @@
-# 🚀 Autonomous GTM Engineering Engine
+# 🚀 Autonomous GTM Engine
 
-A fully self-hosted, zero-cost alternative to Clay + Apollo + Instantly. 
-Built with Python, LangGraph, Local LLMs (Llama 3.2), and Streamlit.
+A fully self-hosted, zero-cost technical Go-To-Market (GTM) pipeline. 
 
-## What it does:
-1. **Lead Harvesting:** Scrapes HackerNews "Who is Hiring?" threads for high-intent leads.
-2. **AI Copilot:** Uses a LangGraph agent to scrape prospect websites, identify founders via DuckDuckGo, and write highly personalized cold emails using a local Llama 3.2 model.
-3. **SMTP Blaster:** Sends emails safely with randomized delays, deduplicating against a sent history.
-4. **CRM Dashboard:** A Streamlit UI to track pipeline status, sent emails, and AI drafts.
+This project replaces expensive SaaS tools (Clay, Apollo, Instantly) with custom Python infrastructure. It handles the entire outbound lifecycle: **Intent Scraping → AI Agent Enrichment → Multi-channel Outreach → CRM Tracking.**
 
-## Tech Stack:
-*   **Language:** Python 3.14
-*   **AI / Orchestration:** LangGraph, LangChain, Ollama
-*   **Data / Scraping:** BeautifulSoup4, DuckDuckGo Search (DDGS), Algolia API
-*   **UI:** Streamlit
-*   **Infrastructure:** Self-hosted, pure Python SMTP (no paid APIs)
+## 🧠 System Architecture
 
-## Setup:
+1. **`scrapers/` (The Data Engine):** Pulls high-intent leads from HackerNews, YC, RemoteOK, and TechCrunch funding RSS feeds. Includes DNS/MX record verification to eliminate bounces.
+2. **`ai_copilot/` (The Brain):** A multi-agent LangGraph workflow. It scrapes the prospect's website, finds the founder's name, and drafts a highly personalized 3-sentence cold email using a local Llama 3.2 model (via Ollama).
+3. **`outreach/` (The Execution Layer):** Pure Python SMTP blasters with randomized delays and deduplication logic to protect domain reputation. Includes CLI integration for LinkedIn connection requests.
+4. **`crm/` (The Command Center):** A Streamlit dashboard to review leads, read AI drafts, track pipeline status (Sent, Replied, Dead), and 1-click search for founders on LinkedIn.
+
+## 🛠️ Tech Stack
+- **Languages:** Python 3.14
+- **AI / Orchestration:** LangGraph, LangChain, Ollama (Llama 3.2)
+- **Data Scraping:** BeautifulSoup4, DuckDuckGo Search (DDGS), Algolia API
+- **UI:** Streamlit
+- **Infrastructure:** Arch Linux, pure Python SMTP. 
+
+## ⚡ The Moats
+- **$0 Operating Cost:** Replaces a $500/mo SaaS stack.
+- **Zero Data Lock-in:** Everything runs on local hardware.
+- **Bypass API Limits:** Uses DuckDuckGo and free RSS/JSON endpoints instead of expensive enrichment APIs.
+
+## 🚀 Quick Start
 1. Clone the repo.
-2. Create a virtual environment: `python -m venv .venv && source .venv/bin/activate`
-3. Install dependencies: `pip install -r requirements.txt`
-4. Add your SMTP credentials to `.env`.
-5. Run the engine: `./5_master_engine.sh`
-6. View the CRM: `streamlit run 4_crm_dashboard.py`
-
-## Cost: $0/mo (vs $500/mo for traditional SaaS stacks)
+2. `python -m venv .venv && source .venv/bin/activate`
+3. `pip install -r requirements.txt`
+4. Create a `.env` file with your `EMAIL_ADDRESS` and `EMAIL_APP_PASSWORD`.
+5. Run the harvester: `python scrapers/peak_harvester.py`
+6. Launch the CRM: `streamlit run crm/fixed_portal.py`
