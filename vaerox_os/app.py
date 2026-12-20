@@ -11,7 +11,7 @@ from db import execute, init_db, query
 st.set_page_config(page_title="VAERØX Growth OS", page_icon="V", layout="wide")
 init_db()
 
-ORG_TYPES = ["agency_prospect", "startup_prospect", "client", "partner", "target_account"]
+ORG_TYPES = ["prospect", "agency_prospect", "startup_prospect", "client", "partner", "target_account"]
 PROJECT_STATUSES = ["active", "paused", "completed", "cancelled"]
 ACCOUNT_STATUSES = ["researching", "needs_review", "approved", "rejected", "delivered"]
 VERIFICATION = ["pending", "verified", "rejected"]
@@ -331,7 +331,7 @@ def crm_page() -> None:
 
 def projects_page() -> None:
     st.title("Client projects")
-    orgs = query("SELECT * FROM organizations WHERE org_type IN ('client', 'partner') ORDER BY name")
+    orgs = query("SELECT * FROM organizations WHERE org_type IN ('prospect', 'agency_prospect', 'startup_prospect', 'client', 'partner') ORDER BY name")
     if not orgs:
         st.info("Add the customer organisation in CRM first, then create its project.")
         return
