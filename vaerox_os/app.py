@@ -57,6 +57,123 @@ def load_project_accounts(project_id: int) -> list[dict[str, Any]]:
     )
 
 
+
+def _cell(row: pd.Series, key: str) -> str | None:
+    value = row.get(key)
+    if value is None or pd.isna(value):
+        return None
+    cleaned = str(value).strip()
+    return cleaned or None
+
+
+def import_research_csv(project_id: int, frame: pd.DataFrame) -> dict[str, int]:
+    """Import account/contact/evidence rows as unverified records; never auto-approve."""
+    if "company_name" not in frame.columns:
+        raise ValueError("CSV must contain a company_name column.")
+
+    stats = {"accounts": 0, "contacts": 0, "evidence": 0, "skipped": 0}
+    for _, row in frame.iterrows():
+        name = _cell(row, "company_name")
+        if not name:
+            stats["skipped"] += 1
+            continue
+
+        website = _cell(row, "website")
+        city = _cell(row, "city")
+        state = _cell(row, "state")
+        country = _cell(row, "country") or "India"
+        segment = _cell(row, "segment")
+
+        existing = query(
+            "SELECT id FROM organizations WHERE lower(website)=lower(?) LIMIT 1",
+            (website,),
+        ) if website else []
+        if not existing:
+            existing = query(
+                """SELECT id FROM organizations
+                   WHERE lower(name)=lower(?)
+                     AND COALESCE(lower(city), '')=COALESCE(lower(?), '')
+                   LIMIT 1""",
+                (name, city),
+            )
+
+        if existing:
+            organization_id = existing[0]["id"]
+            execute(
+                """UPDATE organizations
+                   SET website=COALESCE(website, ?),
+                       city=COALESCE(city, ?),
+                       state=COALESCE(state, ?),
+                       country=COALESCE(country, ?),
+                       segment=COALESCE(segment, ?),
+                       updated_at=CURRENT_TIMESTAMP
+                   WHERE id=?""",
+                (website, city, state, country, segment, organization_id),
+            )
+        else:
+            organization_id = execute(
+                """INSERT INTO organizations(name, website, org_type, segment, city, state, country)
+                   VALUES (?, ?, 'target_account', ?, ?, ?, ?)""",
+                (name, website, segment, city, state, country),
+            )
+
+        link = query(
+            "SELECT id FROM project_accounts WHERE project_id=? AND organization_id=?",
+            (project_id, organization_id),
+        )
+        if link:
+            project_account_id = link[0]["id"]
+        else:
+            project_account_id = execute(
+                "INSERT INTO project_accounts(project_id, organization_id) VALUES (?, ?)",
+                (project_id, organization_id),
+            )
+            stats["accounts"] += 1
+
+        contact_name = _cell(row, "contact_name")
+        contact_source = _cell(row, "contact_source_url")
+        email = _cell(row, "public_email")
+        phone = _cell(row, "public_phone")
+        if contact_name and contact_source and (email or phone):
+            known_contact = query(
+                """SELECT id FROM contacts
+                   WHERE organization_id=? AND lower(full_name)=lower(?)
+                     AND COALESCE(email, '')=COALESCE(?, '')
+                   LIMIT 1""",
+                (organization_id, contact_name, email),
+            )
+            if not known_contact:
+                execute(
+                    """INSERT INTO contacts(organization_id, full_name, title, email, phone,
+                       source_url, publicly_listed, verification_status)
+                       VALUES (?, ?, ?, ?, ?, ?, 1, 'unverified')""",
+                    (organization_id, contact_name, _cell(row, "contact_title"),
+                     email, phone, contact_source),
+                )
+                stats["contacts"] += 1
+
+        signal_summary = _cell(row, "signal_summary")
+        signal_url = _cell(row, "signal_source_url")
+        if signal_summary and signal_url:
+            known_evidence = query(
+                """SELECT id FROM evidence
+                   WHERE project_account_id=? AND source_url=? AND summary=? LIMIT 1""",
+                (project_account_id, signal_url, signal_summary),
+            )
+            if not known_evidence:
+                execute(
+                    """INSERT INTO evidence(project_account_id, signal_type, summary, source_url,
+                       source_date, excerpt, confidence, verification_status)
+                       VALUES (?, ?, ?, ?, ?, ?, 0.5, 'pending')""",
+                    (project_account_id, _cell(row, "signal_type") or "Other",
+                     signal_summary, signal_url, _cell(row, "signal_source_date"),
+                     _cell(row, "evidence_excerpt")),
+                )
+                stats["evidence"] += 1
+
+    return stats
+
+
 def overview() -> None:
     st.title("VAERØX Growth OS")
     st.caption("One place for acquisition, client projects, evidence-backed research and content drafts.")
@@ -183,13 +300,19 @@ def crm_page() -> None:
                 activity_type = st.selectbox("Activity", ["first_contact", "reply", "call", "demo", "proposal", "delivery_update", "other"])
                 summary = st.text_area("What happened? *")
                 next_step = st.text_input("Next step")
-                follow_up = st.date_input("Follow-up date", value=None)
+                follow_up_raw = st.text_input("Follow-up date (YYYY-MM-DD, optional)")
                 submitted = st.form_submit_button("Log interaction")
                 if submitted:
                     if not summary.strip():
                         st.error("Add a short interaction summary.")
-                    else:
-                        follow_up_value = follow_up.isoformat() if isinstance(follow_up, date) else None
+                        st.stop()
+                    follow_up_value = None
+                    if follow_up_raw.strip():
+                        try:
+                            follow_up_value = date.fromisoformat(follow_up_raw.strip()).isoformat()
+                        except ValueError:
+                            st.error("Use YYYY-MM-DD for the follow-up date.")
+                            st.stop()
                         execute(
                             """INSERT INTO activities(organization_id, channel, activity_type, summary, next_step, follow_up_at)
                                VALUES (?, ?, ?, ?, ?, ?)""",
@@ -244,6 +367,22 @@ def research_page() -> None:
     pchoices = project_options(projects)
     project_label = st.selectbox("Project", list(pchoices))
     project_id = pchoices[project_label]
+
+    with st.expander("Bulk import accounts + contacts + evidence from CSV", expanded=False):
+        st.caption("Use vaerox_os/templates/research_import_template.csv. Imported contacts and evidence remain unverified until you review their source URLs.")
+        uploaded = st.file_uploader("Choose research CSV", type=["csv"], key=f"research_csv_{project_id}")
+        if uploaded and st.button("Import rows", key=f"import_research_{project_id}"):
+            try:
+                frame = pd.read_csv(uploaded)
+                stats = import_research_csv(project_id, frame)
+                st.success(
+                    f"Imported {stats['accounts']} new accounts, {stats['contacts']} contacts and "
+                    f"{stats['evidence']} evidence records. Skipped {stats['skipped']} blank rows. "
+                    "Nothing was auto-verified or approved."
+                )
+                st.rerun()
+            except Exception as exc:
+                st.error(f"CSV import failed: {exc}")
 
     with st.expander("Add target account", expanded=True):
         with st.form("add_target_account", clear_on_submit=True):
