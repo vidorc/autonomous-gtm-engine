@@ -45,7 +45,7 @@ The database is created at `vaerox_os/data/vaerox_os.db` by default. It is ignor
 7. Change the account's delivery status to **approved** only after the full record has been reviewed.
 8. Open **Export** and download the approved records.
 
-The import template is at `templates/research_import_template.csv`. CSV import is the next small feature; for now, use the dashboard forms to establish the workflow.
+The import template is at `templates/research_import_template.csv`. The Research Desk supports batch CSV imports. Imported evidence and contacts stay unverified until you inspect their source URLs.
 
 ## Data quality rules
 
@@ -63,7 +63,7 @@ The import template is at `templates/research_import_template.csv`. CSV import i
 This is the operating core, not the full automation suite. Next modules should be added in this order:
 
 1. CSV import and evidence extraction helpers.
-2. A source-specific research runner for the first live client brief.
+2. A source-specific research runner for the first live client brief (see `templates/school_erp_project_brief.md`).
 3. Draft generation through a local OpenAI-compatible LLM endpoint, with citations/evidence supplied as input.
 4. Content repurposing from approved field notes.
 5. Scheduled jobs and approved integrations.
