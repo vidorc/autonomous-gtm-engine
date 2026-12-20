@@ -513,6 +513,59 @@ def research_page() -> None:
             else:
                 st.caption("No evidence added.")
 
+            if contacts_for_account:
+                st.write("**Verify public contact details**")
+                for contact in contacts_for_account:
+                    st.caption(
+                        f"{contact['full_name']} · {contact.get('title') or 'role not set'} · "
+                        f"{contact.get('email') or contact.get('phone') or 'no public contact supplied'}"
+                    )
+                    st.write(f"Source: {contact.get('source_url') or 'not supplied'}")
+                    if contact["verification_status"] != "verified":
+                        checked = st.checkbox(
+                            "I opened the source and confirmed the name and contact details are publicly listed",
+                            key=f"verify_contact_check_{contact['id']}",
+                        )
+                        if st.button("Verify contact", key=f"verify_contact_{contact['id']}"):
+                            if not checked or not contact.get("source_url") or not (contact.get("email") or contact.get("phone")):
+                                st.error("A public source and a publicly listed phone or email are required.")
+                            else:
+                                execute(
+                                    """UPDATE contacts SET publicly_listed=1, verification_status='verified',
+                                       updated_at=CURRENT_TIMESTAMP WHERE id=?""",
+                                    (contact["id"],),
+                                )
+                                st.success("Contact verified.")
+                                st.rerun()
+
+            if evidence_for_account:
+                st.write("**Verify evidence**")
+                for item in evidence_for_account:
+                    st.caption(f"{item['signal_type']}: {item['summary']}")
+                    st.write(f"Source: {item['source_url']}")
+                    if item["verification_status"] == "pending":
+                        checked = st.checkbox(
+                            "I opened the source and confirmed it supports this observation",
+                            key=f"verify_evidence_check_{item['id']}",
+                        )
+                        if st.button("Verify evidence", key=f"verify_evidence_{item['id']}"):
+                            if not checked:
+                                st.error("Open and check the source before verifying.")
+                            else:
+                                execute(
+                                    """UPDATE evidence SET verification_status='verified',
+                                       captured_at=CURRENT_TIMESTAMP WHERE id=?""",
+                                    (item["id"],),
+                                )
+                                st.success("Evidence verified.")
+                                st.rerun()
+                        if st.button("Reject evidence", key=f"reject_evidence_{item['id']}"):
+                            execute(
+                                "UPDATE evidence SET verification_status='rejected' WHERE id=?",
+                                (item["id"],),
+                            )
+                            st.rerun()
+
             status = st.selectbox(
                 "Delivery status",
                 ACCOUNT_STATUSES,
