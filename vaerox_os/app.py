@@ -83,6 +83,7 @@ def import_research_csv(project_id: int, frame: pd.DataFrame) -> dict[str, int]:
         state = _cell(row, "state")
         country = _cell(row, "country") or "India"
         segment = _cell(row, "segment")
+        fit_notes = _cell(row, "fit_notes")
 
         existing = query(
             "SELECT id FROM organizations WHERE lower(website)=lower(?) LIMIT 1",
@@ -123,10 +124,16 @@ def import_research_csv(project_id: int, frame: pd.DataFrame) -> dict[str, int]:
         )
         if link:
             project_account_id = link[0]["id"]
+            if fit_notes:
+                execute(
+                    """UPDATE project_accounts SET fit_notes=COALESCE(fit_notes, ?),
+                       updated_at=CURRENT_TIMESTAMP WHERE id=?""",
+                    (fit_notes, project_account_id),
+                )
         else:
             project_account_id = execute(
-                "INSERT INTO project_accounts(project_id, organization_id) VALUES (?, ?)",
-                (project_id, organization_id),
+                "INSERT INTO project_accounts(project_id, organization_id, fit_notes) VALUES (?, ?, ?)",
+                (project_id, organization_id, fit_notes),
             )
             stats["accounts"] += 1
 
